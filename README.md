@@ -14,7 +14,7 @@ Finance — консольное приложение на Java для упра�
 1. Получите исходный код.
 
    ```bash
-   git clone <repository-url>
+   git clone https://github.com/FawkesguyD/finance.git
    cd finance
    ```
 
