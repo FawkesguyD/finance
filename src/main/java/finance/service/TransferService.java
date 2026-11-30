@@ -48,7 +48,7 @@ public class TransferService {
         Category incoming = transferCategory(receiver, TransactionType.INCOME);
         Wallet debit = transferEntry(sender, outgoing, amount, time);
         Wallet credit = transferEntry(receiver, incoming, amount, time);
-        List<String> warnings = WalletService.expenseWarnings(debit, outgoing);
+        List<String> warnings = WalletService.expenseWarnings(sender, debit, outgoing);
         wallets.saveAll(List.of(debit, credit));
         return warnings;
     }

@@ -52,6 +52,10 @@ public class FinancePresenter {
                     return;
                 }
                 try {
+                    if (command.strip().equalsIgnoreCase("help")) {
+                        view.showHelp(signedIn);
+                        continue;
+                    }
                     if (signedIn) {
                         handleMainCommand(command.strip());
                     } else {
@@ -107,8 +111,7 @@ public class FinancePresenter {
             case "4" -> view.showCategories(categories.categories());
             case "5" -> {
                 UUID categoryId = chooseCategory(TransactionType.EXPENSE);
-                categories.setBudget(categoryId, readAmount("Budget limit:"));
-                view.showResult("Budget saved.");
+                showOperation("Budget saved.", categories.setBudget(categoryId, readAmount("Budget limit:")));
             }
             case "6" -> view.showTransactions(wallets.history(), categories.categories());
             case "7" -> view.showReport(reports.generate());
@@ -125,6 +128,22 @@ public class FinancePresenter {
                 view.showResult("Signed out.");
             }
             case "11" -> view.showResult("Report exported: " + reports.export());
+            case "12" -> {
+                var options = showCategoryOptions(categories.categories());
+                UUID id = categoryId(options, read("Category number:"));
+                categories.renameCategory(id, read("New category name:"));
+                view.showResult("Category renamed.");
+            }
+            case "13" -> view.showResult("Snapshot exported: " + wallets.exportSnapshot());
+            case "14" -> {
+                String path = read("Wallet JSON path:").strip();
+                if (read("Replace all categories, budgets and operations in YOUR wallet? Type YES:").strip().equals("YES")) {
+                    wallets.importSnapshot(path);
+                    view.showResult("Wallet imported.");
+                } else {
+                    view.showResult("Import cancelled; wallet unchanged.");
+                }
+            }
             default -> view.showError("Unknown command.");
         }
     }
@@ -167,6 +186,9 @@ public class FinancePresenter {
 
     private BigDecimal readAmount(String prompt) throws IOException {
         String value = read(prompt).strip();
+        if (value.length() > 32) {
+            throw new FinanceException("Amount is too long (maximum 32 characters).");
+        }
         if (!value.matches("[+-]?[0-9]+(\\.[0-9]+)?")) {
             throw new FinanceException("Enter a decimal amount using a dot as the decimal separator.");
         }
@@ -177,6 +199,9 @@ public class FinancePresenter {
         String input = view.readInput(prompt);
         if (input == null) {
             throw new EOFException();
+        }
+        if (input.strip().equals("/back")) {
+            throw new FinanceException("Operation cancelled; no changes made.");
         }
         return input;
     }

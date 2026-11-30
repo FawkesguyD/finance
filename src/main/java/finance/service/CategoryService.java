@@ -43,7 +43,24 @@ public class CategoryService {
         return WalletService.requireCategory(walletService.currentWallet(), categoryId);
     }
 
-    public void setBudget(UUID categoryId, BigDecimal limit) {
+    public Category renameCategory(UUID categoryId, String name) {
+        Wallet wallet = walletService.currentWallet();
+        Category current = WalletService.requireCategory(wallet, categoryId);
+        if (name == null || name.isBlank()) {
+            throw new FinanceException("Category name is required.");
+        }
+        String normalized = name.strip();
+        if (findByName(wallet, normalized, current.type()).filter(c -> !c.id().equals(categoryId)).isPresent()) {
+            throw new FinanceException("A category with this name and type already exists.");
+        }
+        Category renamed = new Category(categoryId, normalized, current.type());
+        List<Category> categories = new ArrayList<>(wallet.categories());
+        categories.set(categories.indexOf(current), renamed);
+        wallets.saveWallet(new Wallet(wallet.id(), wallet.ownerId(), wallet.transactions(), categories, wallet.budgets()));
+        return renamed;
+    }
+
+    public List<String> setBudget(UUID categoryId, BigDecimal limit) {
         Wallet wallet = walletService.currentWallet();
         Category category = WalletService.requireCategory(wallet, categoryId);
         if (category.type() != TransactionType.EXPENSE) {
@@ -53,7 +70,10 @@ public class CategoryService {
         List<Budget> budgets = new ArrayList<>(wallet.budgets());
         budgets.removeIf(budget -> categoryId.equals(budget.categoryId()));
         budgets.add(new Budget(categoryId, limit));
-        wallets.saveWallet(new Wallet(wallet.id(), wallet.ownerId(), wallet.transactions(), wallet.categories(), budgets));
+        Wallet updated = new Wallet(wallet.id(), wallet.ownerId(), wallet.transactions(), wallet.categories(), budgets);
+        List<String> warnings = WalletService.budgetWarnings(wallet, updated, category);
+        wallets.saveWallet(updated);
+        return warnings;
     }
 
     public Optional<Budget> budget(UUID categoryId) {

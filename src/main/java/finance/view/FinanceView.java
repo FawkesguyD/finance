@@ -12,6 +12,8 @@ public interface FinanceView {
 
     void showMainMenu();
 
+    void showHelp(boolean signedIn);
+
     String readCommand() throws IOException;
 
     String readInput(String prompt) throws IOException;

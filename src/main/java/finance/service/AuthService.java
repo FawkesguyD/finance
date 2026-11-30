@@ -34,8 +34,8 @@ public class AuthService {
         if (login == null || login.isBlank()) {
             throw new FinanceException("Login must not be blank.");
         }
-        if (password == null || password.length == 0) {
-            throw new FinanceException("Password must not be empty.");
+        if (password == null || isBlank(password)) {
+            throw new FinanceException("Password must not be blank.");
         }
         String normalizedLogin = login.strip();
         if (users.existsByLogin(normalizedLogin)) {
@@ -63,6 +63,13 @@ public class AuthService {
             throw new FinanceException("Invalid login or password.");
         }
         return user;
+    }
+
+    private static boolean isBlank(char[] password) {
+        for (char c : password) {
+            if (!Character.isWhitespace(c) && !Character.isSpaceChar(c)) return false;
+        }
+        return true;
     }
 
     private static boolean matches(char[] password, String stored) {

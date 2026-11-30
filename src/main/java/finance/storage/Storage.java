@@ -17,6 +17,7 @@ import finance.repository.WalletRepository;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
+import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -33,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Function;
 
@@ -184,6 +186,8 @@ public final class Storage implements UserRepository, WalletRepository, ConfigRe
                 Map<?, ?> data = Json.readObject(paths.data(), "users", "wallets");
                 storedUsers = records(data, "users", Storage::decodeUser);
                 storedWallets = records(data, "wallets", Storage::decodeWallet);
+            } else if (fileExists(paths.session())) {
+                throw new IOException("Missing database for existing session file.");
             }
             Snapshot snapshot = snapshot(storedUsers, storedWallets);
 
@@ -195,7 +199,7 @@ public final class Storage implements UserRepository, WalletRepository, ConfigRe
                     hint = uuid(session, "lastUserId");
                 }
             }
-            // Ignore a hint from a different or missing data file. Leave it on disk until a new sign-in.
+            // Ignore a hint from a different data file. Leave it on disk until a new sign-in.
             staleSession = hint != null && !snapshot.users().containsKey(hint);
             lastUserId = staleSession ? null : hint;
             users.clear();
@@ -277,13 +281,76 @@ public final class Storage implements UserRepository, WalletRepository, ConfigRe
         return Json.write(category.name()) + " (" + category.type() + ", " + category.id() + ")";
     }
 
+    private static final int SNAPSHOT_BYTES = 2 * 1024 * 1024;
+    private static final String SNAPSHOT_FORMAT = "wallet-v1";
+
+    @Override
+    public Path exportSnapshot(UUID ownerId) {
+        try {
+            require(root != null && config != null);
+            Wallet wallet = findByOwnerId(ownerId).orElseThrow(IllegalArgumentException::new);
+            validatePortable(wallet);
+            Map<String, Object> json = new LinkedHashMap<>(encodeContents(wallet));
+            json.put("format", SNAPSHOT_FORMAT);
+            String contents = Json.write(json);
+            require(contents.getBytes(UTF_8).length <= SNAPSHOT_BYTES);
+            Path path = targets(config).reports().resolve("wallet-" + UUID.randomUUID() + ".json");
+            writeAtomically(path, contents);
+            return path;
+        } catch (IOException | IllegalArgumentException | SecurityException e) {
+            throw failure("export wallet snapshot", root);
+        }
+    }
+
+    @Override
+    public void importSnapshot(UUID ownerId, Path path) {
+        try {
+            Wallet current = findByOwnerId(ownerId).orElseThrow(IllegalArgumentException::new);
+            Path source = path.isAbsolute() || root == null ? path.toAbsolutePath() : root.resolve(path);
+            require(Files.isRegularFile(source, NOFOLLOW_LINKS));
+            byte[] bytes;
+            try (var stream = Files.newInputStream(source, NOFOLLOW_LINKS)) {
+                bytes = stream.readNBytes(SNAPSHOT_BYTES + 1);
+            }
+            require(bytes.length <= SNAPSHOT_BYTES);
+            Map<?, ?> json = Json.parseObject(UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString(),
+                    "format", "categories", "transactions", "budgets");
+            require(SNAPSHOT_FORMAT.equals(json.get("format")));
+            Wallet replacement = decodeContents(json, current.id(), ownerId, value -> {
+                require(value.length() <= 128);
+                return new BigDecimal(value);
+            });
+            validatePortable(replacement);
+            saveWallet(replacement);
+        } catch (IOException | IllegalArgumentException | DateTimeException | SecurityException e) {
+            throw failure("import wallet snapshot", root);
+        }
+    }
+
+    private static void validatePortable(Wallet wallet) {
+        validateContents(wallet);
+        Map<TransactionType, Set<String>> names = new LinkedHashMap<>();
+        for (Category category : wallet.categories()) {
+            String name = category.name();
+            require(name.length() <= 1024 && name.equals(name.strip()) && names.computeIfAbsent(category.type(),
+                    ignored -> new TreeSet<>(String.CASE_INSENSITIVE_ORDER)).add(name));
+        }
+        wallet.transactions().forEach(tx -> validatePortableAmount(tx.amount()));
+        wallet.budgets().forEach(budget -> validatePortableAmount(budget.limit()));
+    }
+
+    private static void validatePortableAmount(BigDecimal amount) {
+        // A short exponent can otherwise trigger enormous allocations in subsequent balance arithmetic.
+        require(amount.precision() <= 100 && Math.abs((long) amount.scale()) <= 100);
+    }
+
     private record Targets(Path data, Path session, Path reports) {}
 
     private Targets targets(Config config) throws IOException {
         Path data = resolveTarget(config.dataFile());
         Path session = resolveTarget(config.sessionFile());
         Path reports = resolveTarget(config.reportsDirectory());
-        List<Path> paths = List.of(root.resolve(CONFIG_FILE), data, session, reports);
+        List<Path> paths = List.of(root.resolve(CONFIG_FILE), root.resolve(StorageLock.FILE_NAME), data, session, reports);
         for (int i = 0; i < paths.size(); i++) {
             for (int j = 0; j < i; j++) {
                 require(!overlap(paths.get(i), paths.get(j)));
@@ -407,25 +474,29 @@ public final class Storage implements UserRepository, WalletRepository, ConfigRe
         for (Wallet wallet : storedWallets) {
             require(wallet.id() != null && users.containsKey(wallet.ownerId()) && owners.add(wallet.ownerId())
                     && wallets.putIfAbsent(wallet.id(), wallet) == null);
-            Map<UUID, TransactionType> categories = new LinkedHashMap<>();
-            for (Category category : wallet.categories()) {
-                require(category.id() != null && !category.name().isBlank() && category.type() != null
-                        && categories.putIfAbsent(category.id(), category.type()) == null);
-            }
-            Set<UUID> transactionIds = new HashSet<>();
-            for (Transaction transaction : wallet.transactions()) {
-                require(transaction.id() != null && transactionIds.add(transaction.id()) && transaction.type() != null
-                        && categories.get(transaction.categoryId()) == transaction.type()
-                        && transaction.amount().signum() > 0 && transaction.createdAt() != null);
-            }
-            Set<UUID> budgetCategories = new HashSet<>();
-            for (Budget budget : wallet.budgets()) {
-                require(categories.get(budget.categoryId()) == TransactionType.EXPENSE
-                        && budgetCategories.add(budget.categoryId()) && budget.limit().signum() > 0);
-            }
+            validateContents(wallet);
         }
         require(owners.size() == users.size());
         return new Snapshot(users, wallets);
+    }
+
+    private static void validateContents(Wallet wallet) {
+        Map<UUID, TransactionType> categories = new LinkedHashMap<>();
+        for (Category category : wallet.categories()) {
+            require(category.id() != null && !category.name().isBlank() && category.type() != null
+                    && categories.putIfAbsent(category.id(), category.type()) == null);
+        }
+        Set<UUID> transactionIds = new HashSet<>();
+        for (Transaction transaction : wallet.transactions()) {
+            require(transaction.id() != null && transactionIds.add(transaction.id()) && transaction.type() != null
+                    && categories.get(transaction.categoryId()) == transaction.type()
+                    && transaction.amount().signum() > 0 && transaction.createdAt() != null);
+        }
+        Set<UUID> budgetCategories = new HashSet<>();
+        for (Budget budget : wallet.budgets()) {
+            require(categories.get(budget.categoryId()) == TransactionType.EXPENSE
+                    && budgetCategories.add(budget.categoryId()) && budget.limit().signum() > 0);
+        }
     }
 
     private static User decodeUser(Object value) {
@@ -435,16 +506,20 @@ public final class Storage implements UserRepository, WalletRepository, ConfigRe
 
     private static Wallet decodeWallet(Object value) {
         Map<?, ?> wallet = object(value, "id", "ownerId", "categories", "transactions", "budgets");
-        return new Wallet(uuid(wallet, "id"), uuid(wallet, "ownerId"), records(wallet, "transactions", entry -> {
+        return decodeContents(wallet, uuid(wallet, "id"), uuid(wallet, "ownerId"), BigDecimal::new);
+    }
+
+    private static Wallet decodeContents(Map<?, ?> wallet, UUID id, UUID owner, Function<String, BigDecimal> decimal) {
+        return new Wallet(id, owner, records(wallet, "transactions", entry -> {
             Map<?, ?> tx = object(entry, "id", "categoryId", "type", "amount", "createdAt");
             return new Transaction(uuid(tx, "id"), uuid(tx, "categoryId"), type(tx),
-                    new BigDecimal(text(tx, "amount")), Instant.parse(text(tx, "createdAt")));
+                    decimal.apply(text(tx, "amount")), Instant.parse(text(tx, "createdAt")));
         }), records(wallet, "categories", entry -> {
             Map<?, ?> category = object(entry, "id", "name", "type");
             return new Category(uuid(category, "id"), text(category, "name"), type(category));
         }), records(wallet, "budgets", entry -> {
             Map<?, ?> budget = object(entry, "categoryId", "limit");
-            return new Budget(uuid(budget, "categoryId"), new BigDecimal(text(budget, "limit")));
+            return new Budget(uuid(budget, "categoryId"), decimal.apply(text(budget, "limit")));
         }));
     }
 
@@ -453,8 +528,14 @@ public final class Storage implements UserRepository, WalletRepository, ConfigRe
     }
 
     private static Map<String, ?> encodeWallet(Wallet wallet) {
-        return Map.of("id", wallet.id().toString(), "ownerId", wallet.ownerId().toString(),
-                "categories", wallet.categories().stream().map(category -> Map.of("id", category.id().toString(),
+        Map<String, Object> json = new LinkedHashMap<>(encodeContents(wallet));
+        json.put("id", wallet.id().toString());
+        json.put("ownerId", wallet.ownerId().toString());
+        return json;
+    }
+
+    private static Map<String, ?> encodeContents(Wallet wallet) {
+        return Map.of("categories", wallet.categories().stream().map(category -> Map.of("id", category.id().toString(),
                         "name", category.name(), "type", category.type().name())).toList(),
                 "transactions", wallet.transactions().stream().map(tx -> Map.of("id", tx.id().toString(),
                         "categoryId", tx.categoryId().toString(), "type", tx.type().name(),
@@ -512,7 +593,11 @@ public final class Storage implements UserRepository, WalletRepository, ConfigRe
         }
 
         private static Map<?, ?> readObject(Path path, String... fields) throws IOException {
-            Json parser = new Json(Files.readString(path, UTF_8));
+            return parseObject(Files.readString(path, UTF_8), fields);
+        }
+
+        private static Map<?, ?> parseObject(String input, String... fields) {
+            Json parser = new Json(input);
             Object value = parser.value(0);
             parser.whitespace();
             require(parser.position == parser.input.length());

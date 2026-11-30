@@ -32,6 +32,7 @@ public class ConsoleView implements FinanceView {
         output.println("Authorization");
         output.println("1. Sign in");
         output.println("2. Register");
+        output.println("help. Examples and navigation");
         output.println("0. Exit");
     }
 
@@ -49,7 +50,21 @@ public class ConsoleView implements FinanceView {
         output.println("9. Transfer");
         output.println("10. Sign out");
         output.println("11. Export full report");
+        output.println("12. Rename category");
+        output.println("13. Export wallet (JSON)");
+        output.println("14. Replace wallet from JSON");
+        output.println("help. Examples and navigation");
         output.println("0. Exit");
+    }
+
+    @Override
+    public void showHelp(boolean signedIn) {
+        output.println("Enter one answer per line. Use /back at a text prompt (except passwords) to cancel.");
+        output.println(signedIn
+                ? "Example: 3 -> 2 -> Food creates an expense category. 5 -> 1 -> 1000 sets its budget if it is first.\n"
+                  + "2 -> 1 -> 25.50 records an expense. Use 7 for totals or 8 and e.g. 1,2 for a selection.\n"
+                  + "13 prints a JSON path; 14 replaces only your current wallet after confirmation."
+                : "Example: choose 2, enter a login and password; then choose 1 and enter the same credentials.");
     }
 
     @Override
@@ -91,8 +106,8 @@ public class ConsoleView implements FinanceView {
         }
         Map<UUID, String> names = categories.stream().collect(Collectors.toMap(Category::id, Category::name));
         for (Transaction transaction : transactions) {
-            output.println(transaction.createdAt() + " " + transaction.type() + " " + names.get(transaction.categoryId())
-                    + ": " + money(transaction.amount()));
+            output.printf("%-30s %-7s %-20s %16s%n", transaction.createdAt(), transaction.type(),
+                    names.get(transaction.categoryId()), money(transaction.amount()));
         }
     }
 
@@ -101,8 +116,8 @@ public class ConsoleView implements FinanceView {
         output.println("Income: " + money(report.income()));
         output.println("Expenses: " + money(report.expenses()));
         output.println("Balance: " + money(report.balance()));
-        report.categoryTotals().forEach(total -> output.println(total.category().name() + " ("
-                + total.category().type() + "): " + money(total.total())));
+        report.categoryTotals().forEach(total -> output.printf("%-28s %16s%n", total.category().name() + " ("
+                + total.category().type() + ")", money(total.total())));
         report.budgets().forEach(budget -> output.println("Budget for " + budget.category().name() + ": limit "
                 + money(budget.limit()) + ", spent " + money(budget.spent()) + ", remaining " + money(budget.remaining())));
     }
@@ -123,6 +138,7 @@ public class ConsoleView implements FinanceView {
     }
 
     private String money(BigDecimal amount) {
-        return amount.toPlainString() + " " + currency;
+        int digits = java.util.Currency.getInstance(currency).getDefaultFractionDigits();
+        return amount.setScale(Math.max(amount.scale(), Math.max(0, digits))).toPlainString() + " " + currency;
     }
 }

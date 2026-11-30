@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-public interface WalletRepository {
+public interface WalletRepository extends WalletSnapshotRepository {
     void saveWallet(Wallet wallet);
 
     /** Stores the entire batch or leaves all wallets unchanged on failure. */
