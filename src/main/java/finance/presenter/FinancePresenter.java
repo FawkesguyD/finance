@@ -9,14 +9,15 @@ import finance.service.ReportService;
 import finance.service.SessionService;
 import finance.service.TransferService;
 import finance.service.WalletService;
+import finance.view.DashboardAction;
 import finance.view.FinanceView;
-
 import java.io.EOFException;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
 
 public class FinancePresenter {
     private final FinanceView view;
@@ -27,8 +28,14 @@ public class FinancePresenter {
     private final ReportService reports;
     private final TransferService transfers;
 
-    public FinancePresenter(FinanceView view, AuthService auth, SessionService sessions, WalletService wallets,
-                            CategoryService categories, ReportService reports, TransferService transfers) {
+    public FinancePresenter(
+            FinanceView view,
+            AuthService auth,
+            SessionService sessions,
+            WalletService wallets,
+            CategoryService categories,
+            ReportService reports,
+            TransferService transfers) {
         this.view = view;
         this.auth = auth;
         this.sessions = sessions;
@@ -63,6 +70,8 @@ public class FinancePresenter {
                     }
                 } catch (EOFException exception) {
                     return;
+                } catch (Cancelled exception) {
+                    view.showInfo("Operation cancelled; no changes made.");
                 } catch (FinanceException exception) {
                     view.showError(exception.getMessage());
                 }
@@ -77,6 +86,7 @@ public class FinancePresenter {
             view.showError("Unknown command.");
             return;
         }
+        view.showScreen("Authorization", command.equals("1") ? "Sign in" : "Register");
         String login = read("Login:");
         char[] password = view.readPassword();
         if (password == null) {
@@ -96,55 +106,81 @@ public class FinancePresenter {
     }
 
     private void handleMainCommand(String command) throws IOException {
-        switch (command) {
-            case "1" -> addTransaction(TransactionType.INCOME);
-            case "2" -> addTransaction(TransactionType.EXPENSE);
-            case "3" -> {
-                TransactionType type = switch (read("Category type (1 = income, 2 = expense):").strip()) {
-                    case "1" -> TransactionType.INCOME;
-                    case "2" -> TransactionType.EXPENSE;
-                    default -> throw new FinanceException("Invalid category type.");
-                };
+        var action =
+                Arrays.stream(DashboardAction.values())
+                        .filter(a -> a.command.equals(command))
+                        .findFirst();
+        if (action.isEmpty()) {
+            view.showError("Unknown command.");
+            return;
+        }
+        var selected = action.get();
+        view.showScreen("Dashboard", selected.group, selected.title);
+        switch (selected) {
+            case INCOME -> addTransaction(TransactionType.INCOME);
+            case EXPENSE -> addTransaction(TransactionType.EXPENSE);
+            case CREATE -> {
+                TransactionType type =
+                        readParsed(
+                                "Category type (1 = income, 2 = expense):",
+                                value ->
+                                        switch (value.strip()) {
+                                            case "1" -> TransactionType.INCOME;
+                                            case "2" -> TransactionType.EXPENSE;
+                                            default ->
+                                                    throw new FinanceException(
+                                                            "Invalid category type.");
+                                        });
                 categories.createCategory(read("Category name:"), type);
                 view.showResult("Category created.");
             }
-            case "4" -> view.showCategories(categories.categories());
-            case "5" -> {
+            case LIST -> view.showCategories(categories.categories());
+            case BUDGET -> {
                 UUID categoryId = chooseCategory(TransactionType.EXPENSE);
-                showOperation("Budget saved.", categories.setBudget(categoryId, readAmount("Budget limit:")));
+                showOperation(
+                        "Budget saved.",
+                        categories.setBudget(categoryId, readAmount("Budget limit:")));
             }
-            case "6" -> view.showTransactions(wallets.history(), categories.categories());
-            case "7" -> view.showReport(reports.generate());
-            case "8" -> {
+            case HISTORY -> view.showTransactions(wallets.history(), categories.categories());
+            case REPORT -> view.showReport(reports.generate());
+            case FILTER -> {
                 List<Category> options = showCategoryOptions(categories.categories());
-                List<UUID> ids = Arrays.stream(read("Category numbers, separated by commas:").split(",", -1))
-                        .map(choice -> categoryId(options, choice)).toList();
+                List<UUID> ids =
+                        readParsed(
+                                "Category numbers, separated by commas:",
+                                value ->
+                                        Arrays.stream(value.split(",", -1))
+                                                .map(choice -> categoryId(options, choice))
+                                                .toList());
                 view.showReport(reports.generateForCategories(ids));
             }
-            case "9" -> showOperation("Transfer completed.",
-                    transfers.transfer(read("Recipient login:"), readAmount("Amount:")));
-            case "10" -> {
+            case TRANSFER ->
+                    showOperation(
+                            "Transfer completed.",
+                            transfers.transfer(read("Recipient login:"), readAmount("Amount:")));
+            case SIGN_OUT -> {
                 sessions.logout();
                 view.showResult("Signed out.");
             }
-            case "11" -> view.showResult("Report exported: " + reports.export());
-            case "12" -> {
+            case EXPORT_REPORT -> view.showResult("Report exported: " + reports.export());
+            case RENAME -> {
                 var options = showCategoryOptions(categories.categories());
-                UUID id = categoryId(options, read("Category number:"));
+                UUID id = readParsed("Category number:", value -> categoryId(options, value));
                 categories.renameCategory(id, read("New category name:"));
                 view.showResult("Category renamed.");
             }
-            case "13" -> view.showResult("Snapshot exported: " + wallets.exportSnapshot());
-            case "14" -> {
+            case EXPORT_WALLET -> view.showResult("Snapshot exported: " + wallets.exportSnapshot());
+            case IMPORT -> {
                 String path = read("Wallet JSON path:").strip();
-                if (read("Replace all categories, budgets and operations in YOUR wallet? Type YES:").strip().equals("YES")) {
+                if (read("Replace all categories, budgets and operations in YOUR wallet? Type YES:")
+                        .strip()
+                        .equals("YES")) {
                     wallets.importSnapshot(path);
                     view.showResult("Wallet imported.");
                 } else {
-                    view.showResult("Import cancelled; wallet unchanged.");
+                    view.showInfo("Import cancelled; wallet unchanged.");
                 }
             }
-            default -> view.showError("Unknown command.");
         }
     }
 
@@ -159,9 +195,12 @@ public class FinancePresenter {
     }
 
     private UUID chooseCategory(TransactionType type) throws IOException {
-        List<Category> options = showCategoryOptions(categories.categories().stream()
-                .filter(category -> category.type() == type).toList());
-        return categoryId(options, read("Category number:"));
+        List<Category> options =
+                showCategoryOptions(
+                        categories.categories().stream()
+                                .filter(category -> category.type() == type)
+                                .toList());
+        return readParsed("Category number:", value -> categoryId(options, value));
     }
 
     private List<Category> showCategoryOptions(List<Category> options) {
@@ -179,18 +218,24 @@ public class FinancePresenter {
                 return options.get(number - 1).id();
             }
         } catch (NumberFormatException exception) {
-            throw new FinanceException("Invalid category number: " + choice.strip() + ".", exception);
+            throw new FinanceException(
+                    "Invalid category number: " + choice.strip() + ".", exception);
         }
         throw new FinanceException("Category number is out of range.");
     }
 
     private BigDecimal readAmount(String prompt) throws IOException {
-        String value = read(prompt).strip();
+        return readParsed(prompt, FinancePresenter::parseAmount);
+    }
+
+    private static BigDecimal parseAmount(String input) {
+        String value = input.strip();
         if (value.length() > 32) {
             throw new FinanceException("Amount is too long (maximum 32 characters).");
         }
         if (!value.matches("[+-]?[0-9]+(\\.[0-9]+)?")) {
-            throw new FinanceException("Enter a decimal amount using a dot as the decimal separator.");
+            throw new FinanceException(
+                    "Enter a decimal amount using a dot as the decimal separator.");
         }
         return new BigDecimal(value);
     }
@@ -201,9 +246,22 @@ public class FinancePresenter {
             throw new EOFException();
         }
         if (input.strip().equals("/back")) {
-            throw new FinanceException("Operation cancelled; no changes made.");
+            throw new Cancelled();
         }
         return input;
+    }
+
+    private static final class Cancelled extends RuntimeException {}
+
+    private <T> T readParsed(String prompt, Function<String, T> parse) throws IOException {
+        while (true) {
+            String value = read(prompt);
+            try {
+                return parse.apply(value);
+            } catch (FinanceException exception) {
+                view.showError(exception.getMessage());
+            }
+        }
     }
 
     private void showOperation(String message, List<String> warnings) {

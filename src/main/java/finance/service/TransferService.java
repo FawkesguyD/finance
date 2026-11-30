@@ -6,7 +6,6 @@ import finance.model.User;
 import finance.model.Wallet;
 import finance.repository.UserRepository;
 import finance.repository.WalletRepository;
-
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -20,7 +19,11 @@ public class TransferService {
     private final WalletService walletService;
     private final Clock clock;
 
-    public TransferService(UserRepository users, WalletRepository wallets, WalletService walletService, Clock clock) {
+    public TransferService(
+            UserRepository users,
+            WalletRepository wallets,
+            WalletService walletService,
+            Clock clock) {
         this.users = users;
         this.wallets = wallets;
         this.walletService = walletService;
@@ -33,8 +36,9 @@ public class TransferService {
         if (recipientLogin == null || recipientLogin.isBlank()) {
             throw new FinanceException("Recipient login is required.");
         }
-        User recipient = users.findByLogin(recipientLogin.strip())
-                .orElseThrow(() -> new FinanceException("Recipient not found."));
+        User recipient =
+                users.findByLogin(recipientLogin.strip())
+                        .orElseThrow(() -> new FinanceException("Recipient not found."));
         if (sender.ownerId().equals(recipient.id())) {
             throw new FinanceException("Cannot transfer to your own wallet.");
         }
@@ -58,8 +62,12 @@ public class TransferService {
                 .orElseGet(() -> new Category(UUID.randomUUID(), TRANSFER_CATEGORY, type));
     }
 
-    private static Wallet transferEntry(Wallet wallet, Category category, BigDecimal amount, Instant time) {
-        Wallet categorized = wallet.categories().contains(category) ? wallet : CategoryService.withCategory(wallet, category);
+    private static Wallet transferEntry(
+            Wallet wallet, Category category, BigDecimal amount, Instant time) {
+        Wallet categorized =
+                wallet.categories().contains(category)
+                        ? wallet
+                        : CategoryService.withCategory(wallet, category);
         return WalletService.withTransaction(categorized, category, amount, time);
     }
 }

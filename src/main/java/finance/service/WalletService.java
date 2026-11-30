@@ -6,7 +6,6 @@ import finance.model.Transaction;
 import finance.model.TransactionType;
 import finance.model.Wallet;
 import finance.repository.WalletRepository;
-
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.file.InvalidPathException;
@@ -70,7 +69,8 @@ public class WalletService {
     }
 
     Wallet walletOf(UUID ownerId) {
-        return wallets.findByOwnerId(ownerId).orElseThrow(() -> new FinanceException("Wallet not found."));
+        return wallets.findByOwnerId(ownerId)
+                .orElseThrow(() -> new FinanceException("Wallet not found."));
     }
 
     private List<String> addTransaction(UUID categoryId, BigDecimal amount, TransactionType type) {
@@ -81,22 +81,30 @@ public class WalletService {
             throw new FinanceException("Category type does not match the transaction type.");
         }
         Wallet updated = withTransaction(wallet, category, amount, clock.instant());
-        List<String> warnings = type == TransactionType.EXPENSE ? expenseWarnings(wallet, updated, category) : List.of();
+        List<String> warnings =
+                type == TransactionType.EXPENSE
+                        ? expenseWarnings(wallet, updated, category)
+                        : List.of();
         wallets.saveWallet(updated);
         return warnings;
     }
 
-    static Wallet withTransaction(Wallet wallet, Category category, BigDecimal amount, Instant time) {
+    static Wallet withTransaction(
+            Wallet wallet, Category category, BigDecimal amount, Instant time) {
         List<Transaction> transactions = new ArrayList<>(wallet.transactions());
-        transactions.add(new Transaction(UUID.randomUUID(), category.id(), category.type(), amount, time));
-        return new Wallet(wallet.id(), wallet.ownerId(), transactions, wallet.categories(), wallet.budgets());
+        transactions.add(
+                new Transaction(UUID.randomUUID(), category.id(), category.type(), amount, time));
+        return new Wallet(
+                wallet.id(), wallet.ownerId(), transactions, wallet.categories(), wallet.budgets());
     }
 
     static BigDecimal balanceOf(Wallet wallet) {
         BigDecimal balance = BigDecimal.ZERO;
         for (Transaction transaction : wallet.transactions()) {
-            balance = transaction.type() == TransactionType.INCOME
-                    ? balance.add(transaction.amount()) : balance.subtract(transaction.amount());
+            balance =
+                    transaction.type() == TransactionType.INCOME
+                            ? balance.add(transaction.amount())
+                            : balance.subtract(transaction.amount());
         }
         return balance;
     }
@@ -118,37 +126,57 @@ public class WalletService {
         if (current.compareTo(budgetLevel(before, category.id())) <= 0) {
             return List.of();
         }
-        String message = switch (current) {
-            case NEAR -> "Budget reached 80%";
-            case FULL -> "Budget reached 100%";
-            case OVER -> "Budget exceeded";
-            case BELOW -> throw new IllegalStateException();
-        };
+        String message =
+                switch (current) {
+                    case NEAR -> "Budget reached 80%";
+                    case FULL -> "Budget reached 100%";
+                    case OVER -> "Budget exceeded";
+                    case BELOW -> throw new IllegalStateException();
+                };
         return List.of(message + " for category: " + category.name() + ".");
     }
 
-    private enum BudgetLevel { BELOW, NEAR, FULL, OVER }
+    private enum BudgetLevel {
+        BELOW,
+        NEAR,
+        FULL,
+        OVER
+    }
 
     private static BudgetLevel budgetLevel(Wallet wallet, UUID categoryId) {
-        return budgetOf(wallet, categoryId).map(budget -> {
-            BigDecimal spent = wallet.transactions().stream()
-                    .filter(transaction -> categoryId.equals(transaction.categoryId()))
-                    .map(Transaction::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
-            int comparison = spent.compareTo(budget.limit());
-            if (comparison > 0) return BudgetLevel.OVER;
-            if (comparison == 0) return BudgetLevel.FULL;
-            return spent.compareTo(budget.limit().multiply(new BigDecimal("0.8"))) >= 0
-                    ? BudgetLevel.NEAR : BudgetLevel.BELOW;
-        }).orElse(BudgetLevel.BELOW);
+        return budgetOf(wallet, categoryId)
+                .map(
+                        budget -> {
+                            BigDecimal spent =
+                                    wallet.transactions().stream()
+                                            .filter(
+                                                    transaction ->
+                                                            categoryId.equals(
+                                                                    transaction.categoryId()))
+                                            .map(Transaction::amount)
+                                            .reduce(BigDecimal.ZERO, BigDecimal::add);
+                            int comparison = spent.compareTo(budget.limit());
+                            if (comparison > 0) return BudgetLevel.OVER;
+                            if (comparison == 0) return BudgetLevel.FULL;
+                            return spent.compareTo(budget.limit().multiply(new BigDecimal("0.8")))
+                                            >= 0
+                                    ? BudgetLevel.NEAR
+                                    : BudgetLevel.BELOW;
+                        })
+                .orElse(BudgetLevel.BELOW);
     }
 
     static Category requireCategory(Wallet wallet, UUID categoryId) {
-        return wallet.categories().stream().filter(category -> category.id().equals(categoryId)).findFirst()
+        return wallet.categories().stream()
+                .filter(category -> category.id().equals(categoryId))
+                .findFirst()
                 .orElseThrow(() -> new FinanceException("Category not found: " + categoryId + "."));
     }
 
     static Optional<Budget> budgetOf(Wallet wallet, UUID categoryId) {
-        return wallet.budgets().stream().filter(budget -> categoryId.equals(budget.categoryId())).findFirst();
+        return wallet.budgets().stream()
+                .filter(budget -> categoryId.equals(budget.categoryId()))
+                .findFirst();
     }
 
     static void requirePositive(BigDecimal amount, String field) {

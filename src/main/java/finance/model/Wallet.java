@@ -8,8 +8,7 @@ public record Wallet(
         UUID ownerId,
         List<Transaction> transactions,
         List<Category> categories,
-        List<Budget> budgets
-) {
+        List<Budget> budgets) {
     public Wallet {
         transactions = List.copyOf(transactions);
         categories = List.copyOf(categories);

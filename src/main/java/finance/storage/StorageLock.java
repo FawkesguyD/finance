@@ -1,15 +1,15 @@
 package finance.storage;
 
+import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
+import static java.nio.file.StandardOpenOption.CREATE;
+import static java.nio.file.StandardOpenOption.WRITE;
+
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.channels.FileChannel;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-
-import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
-import static java.nio.file.StandardOpenOption.CREATE;
-import static java.nio.file.StandardOpenOption.WRITE;
 
 public final class StorageLock implements AutoCloseable {
     static final String FILE_NAME = "finance.lock";
@@ -22,9 +22,11 @@ public final class StorageLock implements AutoCloseable {
     public static StorageLock acquire(Path root) {
         try {
             Files.createDirectories(root);
-            if (!Files.isDirectory(root, NOFOLLOW_LINKS)) throw new IOException("Invalid storage directory.");
+            if (!Files.isDirectory(root, NOFOLLOW_LINKS))
+                throw new IOException("Invalid storage directory.");
             Path file = root.resolve(FILE_NAME);
-            if (!Files.notExists(file, NOFOLLOW_LINKS) && !Files.isRegularFile(file, NOFOLLOW_LINKS)) {
+            if (!Files.notExists(file, NOFOLLOW_LINKS)
+                    && !Files.isRegularFile(file, NOFOLLOW_LINKS)) {
                 throw new IOException("Invalid storage lock file.");
             }
             FileChannel channel = FileChannel.open(file, CREATE, WRITE, NOFOLLOW_LINKS);
@@ -38,7 +40,8 @@ public final class StorageLock implements AutoCloseable {
         } catch (OverlappingFileLockException failure) {
             throw new UncheckedIOException(new IOException("Storage is already in use.", failure));
         } catch (IOException failure) {
-            throw new UncheckedIOException("Could not acquire storage lock: " + failure.getMessage(), failure);
+            throw new UncheckedIOException(
+                    "Could not acquire storage lock: " + failure.getMessage(), failure);
         }
     }
 

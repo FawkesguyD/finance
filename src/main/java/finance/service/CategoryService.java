@@ -5,7 +5,6 @@ import finance.model.Category;
 import finance.model.TransactionType;
 import finance.model.Wallet;
 import finance.repository.WalletRepository;
-
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -50,13 +49,21 @@ public class CategoryService {
             throw new FinanceException("Category name is required.");
         }
         String normalized = name.strip();
-        if (findByName(wallet, normalized, current.type()).filter(c -> !c.id().equals(categoryId)).isPresent()) {
+        if (findByName(wallet, normalized, current.type())
+                .filter(c -> !c.id().equals(categoryId))
+                .isPresent()) {
             throw new FinanceException("A category with this name and type already exists.");
         }
         Category renamed = new Category(categoryId, normalized, current.type());
         List<Category> categories = new ArrayList<>(wallet.categories());
         categories.set(categories.indexOf(current), renamed);
-        wallets.saveWallet(new Wallet(wallet.id(), wallet.ownerId(), wallet.transactions(), categories, wallet.budgets()));
+        wallets.saveWallet(
+                new Wallet(
+                        wallet.id(),
+                        wallet.ownerId(),
+                        wallet.transactions(),
+                        categories,
+                        wallet.budgets()));
         return renamed;
     }
 
@@ -70,7 +77,13 @@ public class CategoryService {
         List<Budget> budgets = new ArrayList<>(wallet.budgets());
         budgets.removeIf(budget -> categoryId.equals(budget.categoryId()));
         budgets.add(new Budget(categoryId, limit));
-        Wallet updated = new Wallet(wallet.id(), wallet.ownerId(), wallet.transactions(), wallet.categories(), budgets);
+        Wallet updated =
+                new Wallet(
+                        wallet.id(),
+                        wallet.ownerId(),
+                        wallet.transactions(),
+                        wallet.categories(),
+                        budgets);
         List<String> warnings = WalletService.budgetWarnings(wallet, updated, category);
         wallets.saveWallet(updated);
         return warnings;
@@ -84,12 +97,16 @@ public class CategoryService {
 
     static Optional<Category> findByName(Wallet wallet, String name, TransactionType type) {
         return wallet.categories().stream()
-                .filter(category -> category.type() == type && category.name().equalsIgnoreCase(name)).findFirst();
+                .filter(
+                        category ->
+                                category.type() == type && category.name().equalsIgnoreCase(name))
+                .findFirst();
     }
 
     static Wallet withCategory(Wallet wallet, Category category) {
         List<Category> categories = new ArrayList<>(wallet.categories());
         categories.add(category);
-        return new Wallet(wallet.id(), wallet.ownerId(), wallet.transactions(), categories, wallet.budgets());
+        return new Wallet(
+                wallet.id(), wallet.ownerId(), wallet.transactions(), categories, wallet.budgets());
     }
 }

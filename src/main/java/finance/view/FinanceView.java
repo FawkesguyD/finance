@@ -3,11 +3,16 @@ package finance.view;
 import finance.model.Category;
 import finance.model.FinanceReport;
 import finance.model.Transaction;
-
 import java.io.IOException;
 import java.util.List;
 
 public interface FinanceView {
+    default void showScreen(String... path) {}
+
+    default void showInfo(String message) {
+        showResult(message);
+    }
+
     void showAuthMenu();
 
     void showMainMenu();

@@ -5,6 +5,4 @@ public record Config(
         String locale,
         String dataFile,
         String sessionFile,
-        String reportsDirectory
-) {
-}
+        String reportsDirectory) {}

@@ -1,12 +1,16 @@
 package finance.service;
 
+import static finance.model.TransactionType.EXPENSE;
+import static finance.model.TransactionType.INCOME;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import finance.model.Category;
 import finance.model.TransactionType;
 import finance.model.Wallet;
 import finance.storage.Storage;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
@@ -18,13 +22,8 @@ import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
-
-import static finance.model.TransactionType.EXPENSE;
-import static finance.model.TransactionType.INCOME;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 class FinanceServicesTest {
     private final Storage storage = new Storage();
@@ -66,7 +65,9 @@ class FinanceServicesTest {
         UUID food = category("Food", EXPENSE);
         categories.setBudget(food, money("10.00"));
         assertTrue(wallets.addIncome(income, money("15.00")).isEmpty());
-        assertEquals(List.of("Budget reached 100% for category: Food."), wallets.addExpense(food, money("10.00")));
+        assertEquals(
+                List.of("Budget reached 100% for category: Food."),
+                wallets.addExpense(food, money("10.00")));
         var warnings = wallets.addExpense(food, money("7.25"));
 
         assertEquals(2, warnings.size());
@@ -85,9 +86,12 @@ class FinanceServicesTest {
         wallets.addIncome(pay, money("10"));
         categories.setBudget(food, money("10"));
         assertTrue(wallets.addExpense(food, money("7.99")).isEmpty());
-        assertEquals(List.of("Budget reached 80% for category: Food."), wallets.addExpense(food, money("0.01")));
+        assertEquals(
+                List.of("Budget reached 80% for category: Food."),
+                wallets.addExpense(food, money("0.01")));
         assertTrue(wallets.addExpense(food, money("1")).isEmpty());
-        assertEquals(List.of("Budget reached 100% for category: Food.", "The wallet balance is zero."),
+        assertEquals(
+                List.of("Budget reached 100% for category: Food.", "The wallet balance is zero."),
                 wallets.addExpense(food, money("1")));
         var over = wallets.addExpense(food, money("1"));
         assertEquals(2, over.size());
@@ -102,13 +106,21 @@ class FinanceServicesTest {
     void budgetEditsCompareExistingSpendAgainstOldAndNewLimits() {
         UUID food = category("Food", EXPENSE);
         wallets.addExpense(food, money("8"));
-        assertEquals(List.of("Budget reached 80% for category: Food."), categories.setBudget(food, money("10")));
+        assertEquals(
+                List.of("Budget reached 80% for category: Food."),
+                categories.setBudget(food, money("10")));
         assertTrue(categories.setBudget(food, money("9")).isEmpty());
-        assertEquals(List.of("Budget reached 100% for category: Food."), categories.setBudget(food, money("8")));
-        assertEquals(List.of("Budget exceeded for category: Food."), categories.setBudget(food, money("7")));
+        assertEquals(
+                List.of("Budget reached 100% for category: Food."),
+                categories.setBudget(food, money("8")));
+        assertEquals(
+                List.of("Budget exceeded for category: Food."),
+                categories.setBudget(food, money("7")));
         assertTrue(categories.setBudget(food, money("7.00")).isEmpty());
         assertTrue(categories.setBudget(food, money("20")).isEmpty());
-        assertEquals(List.of("Budget exceeded for category: Food."), categories.setBudget(food, money("6")));
+        assertEquals(
+                List.of("Budget exceeded for category: Food."),
+                categories.setBudget(food, money("6")));
     }
 
     @Test
@@ -126,7 +138,9 @@ class FinanceServicesTest {
         assertEquals(new Category(food, "Meals", EXPENSE), categories.categories().get(0));
         assertEquals(history, wallets.history());
         assertEquals(money("10"), categories.budget(food).orElseThrow().limit());
-        assertEquals(List.of("Budget reached 80% for category: Meals."), wallets.addExpense(food, money("1")));
+        assertEquals(
+                List.of("Budget reached 80% for category: Meals."),
+                wallets.addExpense(food, money("1")));
     }
 
     @Test
@@ -137,7 +151,8 @@ class FinanceServicesTest {
         assertThrows(FinanceException.class, () -> wallets.addIncome(salary, money("-1")));
         assertThrows(FinanceException.class, () -> wallets.addIncome(salary, null));
         assertThrows(FinanceException.class, () -> wallets.addExpense(salary, money("1")));
-        assertThrows(FinanceException.class, () -> wallets.addIncome(UUID.randomUUID(), money("1")));
+        assertThrows(
+                FinanceException.class, () -> wallets.addIncome(UUID.randomUUID(), money("1")));
         assertEquals(1, wallets.history().size());
 
         sessions.logout();
@@ -169,7 +184,8 @@ class FinanceServicesTest {
         assertEquals(money("25.50"), full.income());
         assertEquals(money("18.00"), full.expenses());
         assertEquals(money("7.50"), full.balance());
-        assertEquals(List.of(money("25.50"), money("8.00"), money("10.00"), BigDecimal.ZERO),
+        assertEquals(
+                List.of(money("25.50"), money("8.00"), money("10.00"), BigDecimal.ZERO),
                 full.categoryTotals().stream().map(total -> total.total()).toList());
         assertEquals(unused, full.categoryTotals().get(3).category().id());
 
@@ -179,7 +195,9 @@ class FinanceServicesTest {
         assertEquals(money("8.00"), selected.expenses());
         assertEquals(money("17.50"), selected.balance());
         assertEquals(money("4.50"), selected.budgets().get(0).remaining());
-        assertThrows(FinanceException.class, () -> reports.generateForCategories(List.of(salary, UUID.randomUUID())));
+        assertThrows(
+                FinanceException.class,
+                () -> reports.generateForCategories(List.of(salary, UUID.randomUUID())));
         assertThrows(FinanceException.class, () -> reports.generateForCategories(List.of()));
     }
 
@@ -190,10 +208,13 @@ class FinanceServicesTest {
         categories.setBudget(food, money("12.50"));
         wallets.addExpense(food, money("3.25"));
         Path path = Path.of("report.txt");
-        var exportingReports = new ReportService(wallets, report -> {
-            assertEquals(reports.generate(), report);
-            return path;
-        });
+        var exportingReports =
+                new ReportService(
+                        wallets,
+                        report -> {
+                            assertEquals(reports.generate(), report);
+                            return path;
+                        });
 
         assertEquals(path, exportingReports.export());
     }
@@ -201,9 +222,12 @@ class FinanceServicesTest {
     @Test
     void preservesIoDiagnosticsWhenReportExportFails() {
         var failure = new UncheckedIOException(new IOException("Permission denied"));
-        var exportingReports = new ReportService(wallets, report -> {
-            throw failure;
-        });
+        var exportingReports =
+                new ReportService(
+                        wallets,
+                        report -> {
+                            throw failure;
+                        });
 
         var exception = assertThrows(FinanceException.class, exportingReports::export);
         assertTrue(exception.getMessage().contains("Permission denied"));
@@ -216,7 +240,10 @@ class FinanceServicesTest {
         wallets.addIncome(category("Pay", INCOME), money("20.00"));
         categories.setBudget(category("Transfers", EXPENSE), money("20"));
         assertTrue(transfers.transfer("bob", money("7.50")).isEmpty());
-        assertEquals(List.of("Budget reached 100% for category: Transfers.", "The wallet balance is zero."),
+        assertEquals(
+                List.of(
+                        "Budget reached 100% for category: Transfers.",
+                        "The wallet balance is zero."),
                 transfers.transfer("bob", money("12.50")));
 
         assertEquals(money("0.00"), wallets.balance());
@@ -251,10 +278,16 @@ class FinanceServicesTest {
     @Test
     void repositoryDiscardsBatchIfAnUpdateFailsAfterStagingAnEarlierWallet() {
         Wallet current = storage.findByOwnerId(sessions.currentUserId()).orElseThrow();
-        Wallet changed = new Wallet(current.id(), current.ownerId(), current.transactions(),
-                List.of(new Category(UUID.randomUUID(), "Pay", INCOME)), List.of());
+        Wallet changed =
+                new Wallet(
+                        current.id(),
+                        current.ownerId(),
+                        current.transactions(),
+                        List.of(new Category(UUID.randomUUID(), "Pay", INCOME)),
+                        List.of());
 
-        assertThrows(NullPointerException.class, () -> storage.saveAll(Arrays.asList(changed, null)));
+        assertThrows(
+                NullPointerException.class, () -> storage.saveAll(Arrays.asList(changed, null)));
         assertEquals(List.of(current), storage.findAllWallets());
     }
 

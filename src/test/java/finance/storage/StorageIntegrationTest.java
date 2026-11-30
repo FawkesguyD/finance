@@ -1,5 +1,13 @@
 package finance.storage;
 
+import static finance.model.TransactionType.EXPENSE;
+import static finance.model.TransactionType.INCOME;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import finance.model.Budget;
 import finance.model.Category;
 import finance.model.Config;
@@ -14,9 +22,6 @@ import finance.service.FinanceException;
 import finance.service.ReportService;
 import finance.service.SessionService;
 import finance.service.WalletService;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
@@ -26,22 +31,16 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-
-import static finance.model.TransactionType.EXPENSE;
-import static finance.model.TransactionType.INCOME;
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class StorageIntegrationTest {
-    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-01-01T12:00:00Z"), ZoneOffset.UTC);
+    private static final Clock CLOCK =
+            Clock.fixed(Instant.parse("2026-01-01T12:00:00Z"), ZoneOffset.UTC);
     private static final String ALICE_PASSWORD = "alice-storage-password";
     private static final String BOB_PASSWORD = "bob-storage-password";
 
-    @TempDir
-    Path directory;
+    @TempDir Path directory;
 
     @Test
     void persistsRegistrationAtSignedOutExitAndRequiresCredentialsAfterRestart() throws Exception {
@@ -56,7 +55,9 @@ class StorageIntegrationTest {
         assertEquals(alice, restarted.storage.findByLogin("alice").orElseThrow());
         assertEquals(List.of(wallet), restarted.storage.findAllWallets());
         assertTrue(restarted.sessions.lastUserId().isEmpty());
-        assertThrows(FinanceException.class, () -> restarted.sessions.login("alice", "wrong".toCharArray()));
+        assertThrows(
+                FinanceException.class,
+                () -> restarted.sessions.login("alice", "wrong".toCharArray()));
         assertFalse(restarted.sessions.isActive());
         assertThrows(FinanceException.class, restarted.wallets::history);
         restarted.sessions.login("alice", ALICE_PASSWORD.toCharArray());
@@ -83,22 +84,43 @@ class StorageIntegrationTest {
         restarted.sessions.login("alice", ALICE_PASSWORD.toCharArray());
         var meals = new Category(food.id(), "Meals \"out\"", EXPENSE);
         assertEquals(List.of(pay, meals), restarted.categories.categories());
-        assertEquals(new Budget(meals.id(), money("30.00")), restarted.categories.budget(meals.id()).orElseThrow());
+        assertEquals(
+                new Budget(meals.id(), money("30.00")),
+                restarted.categories.budget(meals.id()).orElseThrow());
 
         var history = restarted.wallets.history();
         assertEquals(originalHistory, history);
-        assertEquals(List.of(pay.id(), meals.id(), meals.id()), history.stream().map(Transaction::categoryId).toList());
-        assertEquals(List.of(INCOME, EXPENSE, EXPENSE), history.stream().map(Transaction::type).toList());
-        assertEquals(List.of(money("120.50"), money("12.25"), money("12.25")),
+        assertEquals(
+                List.of(pay.id(), meals.id(), meals.id()),
+                history.stream().map(Transaction::categoryId).toList());
+        assertEquals(
+                List.of(INCOME, EXPENSE, EXPENSE),
+                history.stream().map(Transaction::type).toList());
+        assertEquals(
+                List.of(money("120.50"), money("12.25"), money("12.25")),
                 history.stream().map(Transaction::amount).toList());
-        assertTrue(history.stream().allMatch(transaction -> CLOCK.instant().equals(transaction.createdAt())));
+        assertTrue(
+                history.stream()
+                        .allMatch(transaction -> CLOCK.instant().equals(transaction.createdAt())));
         assertEquals(money("96.00"), restarted.wallets.balance());
         var budget = new BudgetStatistics(meals, money("30.00"), money("24.50"), money("5.50"));
-        assertEquals(new FinanceReport(money("120.50"), money("24.50"), money("96.00"),
-                List.of(new CategoryTotal(pay, money("120.50")), new CategoryTotal(meals, money("24.50"))),
-                List.of(budget)), restarted.reports.generate());
-        assertEquals(new FinanceReport(BigDecimal.ZERO, money("24.50"), money("-24.50"),
-                List.of(new CategoryTotal(meals, money("24.50"))), List.of(budget)),
+        assertEquals(
+                new FinanceReport(
+                        money("120.50"),
+                        money("24.50"),
+                        money("96.00"),
+                        List.of(
+                                new CategoryTotal(pay, money("120.50")),
+                                new CategoryTotal(meals, money("24.50"))),
+                        List.of(budget)),
+                restarted.reports.generate());
+        assertEquals(
+                new FinanceReport(
+                        BigDecimal.ZERO,
+                        money("24.50"),
+                        money("-24.50"),
+                        List.of(new CategoryTotal(meals, money("24.50"))),
+                        List.of(budget)),
                 restarted.reports.generateForCategories(List.of(meals.id())));
     }
 
@@ -125,19 +147,24 @@ class StorageIntegrationTest {
 
         restarted.sessions.login("alice", ALICE_PASSWORD.toCharArray());
         assertEquals(alice.id(), restarted.sessions.currentUserId());
-        assertThrows(FinanceException.class, () -> restarted.wallets.addExpense(bobFood.id(), money("1.00")));
+        assertThrows(
+                FinanceException.class,
+                () -> restarted.wallets.addExpense(bobFood.id(), money("1.00")));
         assertOnlyExpense(restarted, aliceFood, "7.50", "35.00", "27.50");
         restarted.sessions.logout();
 
         restarted.sessions.login("bob", BOB_PASSWORD.toCharArray());
-        assertThrows(FinanceException.class, () -> restarted.reports.generateForCategories(List.of(aliceFood.id())));
+        assertThrows(
+                FinanceException.class,
+                () -> restarted.reports.generateForCategories(List.of(aliceFood.id())));
         assertOnlyExpense(restarted, bobFood, "2.00", "15.00", "13.00");
     }
 
     @Test
     void startsEmptyWithoutStateFilesAndCreatesThemOnFirstSave() {
         var first = open();
-        assertEquals(new Config("RUB", "ru-RU", "data.json", "session.json", "reports"), first.config);
+        assertEquals(
+                new Config("RUB", "ru-RU", "data.json", "session.json", "reports"), first.config);
         assertTrue(Files.isRegularFile(directory.resolve("config.json")));
         assertFalse(Files.exists(directory.resolve("data.json")));
         assertFalse(Files.exists(directory.resolve("session.json")));
@@ -208,13 +235,15 @@ class StorageIntegrationTest {
 
     @Test
     void loadsCustomConfigurationAndUsesItsDataSessionAndReportPaths() throws Exception {
-        String configJson = """
+        String configJson =
+                """
                 {"currency":"EUR","locale":"de-DE","dataFile":"db/wallets.json",
                  "sessionFile":"auth/last.json","reportsDirectory":"output/finance"}
                 """;
         Path configPath = directory.resolve("config.json");
         Files.writeString(configPath, configJson);
-        var expected = new Config("EUR", "de-DE", "db/wallets.json", "auth/last.json", "output/finance");
+        var expected =
+                new Config("EUR", "de-DE", "db/wallets.json", "auth/last.json", "output/finance");
         var first = open();
         assertEquals(expected, first.config);
         var alice = first.auth.register("alice", ALICE_PASSWORD.toCharArray());
@@ -231,7 +260,9 @@ class StorageIntegrationTest {
         assertEquals(alice.id(), restarted.sessions.lastUserId().orElseThrow());
         restarted.sessions.login("alice", ALICE_PASSWORD.toCharArray());
         Path report = restarted.reports.export();
-        assertEquals(directory.resolve(expected.reportsDirectory()).toRealPath(), report.getParent().toRealPath());
+        assertEquals(
+                directory.resolve(expected.reportsDirectory()).toRealPath(),
+                report.getParent().toRealPath());
         assertTrue(Files.readString(report).contains("Balance: 42.75"));
         assertFalse(Files.exists(directory.resolve("data.json")));
         assertFalse(Files.exists(directory.resolve("session.json")));
@@ -245,20 +276,32 @@ class StorageIntegrationTest {
         var auth = new AuthService(storage, storage, new SecureRandom());
         var sessions = new SessionService(auth, storage, () -> storage.findAllUsers().size());
         var wallets = new WalletService(storage, sessions, CLOCK);
-        return new Services(storage, config, auth, sessions, wallets, new CategoryService(storage, wallets),
+        return new Services(
+                storage,
+                config,
+                auth,
+                sessions,
+                wallets,
+                new CategoryService(storage, wallets),
                 new ReportService(wallets, storage));
     }
 
-    private static void assertOnlyExpense(Services services, Category category, String amount, String limit,
-                                          String remaining) {
+    private static void assertOnlyExpense(
+            Services services, Category category, String amount, String limit, String remaining) {
         assertEquals(List.of(category), services.categories.categories());
         var history = services.wallets.history();
         assertEquals(1, history.size());
         assertEquals(category.id(), history.get(0).categoryId());
         assertEquals(money(amount), history.get(0).amount());
-        assertEquals(new FinanceReport(BigDecimal.ZERO, money(amount), money(amount).negate(),
-                List.of(new CategoryTotal(category, money(amount))),
-                List.of(new BudgetStatistics(category, money(limit), money(amount), money(remaining)))),
+        assertEquals(
+                new FinanceReport(
+                        BigDecimal.ZERO,
+                        money(amount),
+                        money(amount).negate(),
+                        List.of(new CategoryTotal(category, money(amount))),
+                        List.of(
+                                new BudgetStatistics(
+                                        category, money(limit), money(amount), money(remaining)))),
                 services.reports.generate());
     }
 
@@ -266,6 +309,12 @@ class StorageIntegrationTest {
         return new BigDecimal(amount);
     }
 
-    private record Services(Storage storage, Config config, AuthService auth, SessionService sessions,
-                            WalletService wallets, CategoryService categories, ReportService reports) {}
+    private record Services(
+            Storage storage,
+            Config config,
+            AuthService auth,
+            SessionService sessions,
+            WalletService wallets,
+            CategoryService categories,
+            ReportService reports) {}
 }

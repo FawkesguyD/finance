@@ -1,7 +1,6 @@
 package finance.service;
 
 import finance.repository.SessionRepository;
-
 import java.io.UncheckedIOException;
 import java.util.Optional;
 import java.util.UUID;
@@ -19,7 +18,8 @@ public class SessionService {
         this(auth, repository, null);
     }
 
-    public SessionService(AuthService auth, SessionRepository repository, IntSupplier registrationCount) {
+    public SessionService(
+            AuthService auth, SessionRepository repository, IntSupplier registrationCount) {
         this.auth = auth;
         this.repository = repository;
         this.registrationCount = registrationCount;

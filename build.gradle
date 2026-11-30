@@ -1,10 +1,12 @@
 plugins {
     id 'application'
     id 'jacoco'
+    id 'com.diffplug.spotless' version '8.12.0'
+    id 'org.ec4j.editorconfig' version '0.1.0'
 }
 
 group = 'org.example'
-version = '1.0-SNAPSHOT'
+version = '0.0.1'
 
 java {
     toolchain {
@@ -20,6 +22,10 @@ tasks.named('run', JavaExec) {
     standardInput = System.in
 }
 
+tasks.named('check') {
+    dependsOn jacocoTestCoverageVerification
+}
+
 repositories {
     mavenCentral()
 }
@@ -33,6 +39,18 @@ dependencies {
 
 test {
     useJUnitPlatform()
+}
+
+spotless {
+    enforceCheck = false
+
+    java {
+        target 'src/**/*.java'
+        googleJavaFormat('1.24.0').aosp()
+        removeUnusedImports()
+        trimTrailingWhitespace()
+        endWithNewline()
+    }
 }
 
 jacocoTestReport {

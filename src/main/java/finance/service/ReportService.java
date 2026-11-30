@@ -7,7 +7,6 @@ import finance.model.Transaction;
 import finance.model.TransactionType;
 import finance.model.Wallet;
 import finance.repository.ReportRepository;
-
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.file.Path;
@@ -36,7 +35,8 @@ public class ReportService {
         try {
             return repository.exportReport(report);
         } catch (UncheckedIOException exception) {
-            throw new FinanceException("Could not export report: " + exception.getMessage(), exception);
+            throw new FinanceException(
+                    "Could not export report: " + exception.getMessage(), exception);
         }
     }
 
@@ -45,8 +45,12 @@ public class ReportService {
         if (categoryIds == null || categoryIds.isEmpty()) {
             throw new FinanceException("Select at least one category.");
         }
-        return generate(wallet, categoryIds.stream().distinct()
-                .map(id -> WalletService.requireCategory(wallet, id)).toList());
+        return generate(
+                wallet,
+                categoryIds.stream()
+                        .distinct()
+                        .map(id -> WalletService.requireCategory(wallet, id))
+                        .toList());
     }
 
     private static FinanceReport generate(Wallet wallet, Collection<Category> categories) {
@@ -66,14 +70,31 @@ public class ReportService {
                 expenses = expenses.add(transaction.amount());
             }
         }
-        var categoryTotals = categories.stream().map(category -> new FinanceReport.CategoryTotal(category,
-                totals.getOrDefault(category.id(), BigDecimal.ZERO))).toList();
-        var budgets = wallet.budgets().stream().filter(budget -> selected.containsKey(budget.categoryId()))
-                .map(budget -> {
-                    BigDecimal spent = totals.getOrDefault(budget.categoryId(), BigDecimal.ZERO);
-                    return new BudgetStatistics(selected.get(budget.categoryId()), budget.limit(), spent,
-                            budget.limit().subtract(spent));
-                }).toList();
-        return new FinanceReport(income, expenses, income.subtract(expenses), categoryTotals, budgets);
+        var categoryTotals =
+                categories.stream()
+                        .map(
+                                category ->
+                                        new FinanceReport.CategoryTotal(
+                                                category,
+                                                totals.getOrDefault(
+                                                        category.id(), BigDecimal.ZERO)))
+                        .toList();
+        var budgets =
+                wallet.budgets().stream()
+                        .filter(budget -> selected.containsKey(budget.categoryId()))
+                        .map(
+                                budget -> {
+                                    BigDecimal spent =
+                                            totals.getOrDefault(
+                                                    budget.categoryId(), BigDecimal.ZERO);
+                                    return new BudgetStatistics(
+                                            selected.get(budget.categoryId()),
+                                            budget.limit(),
+                                            spent,
+                                            budget.limit().subtract(spent));
+                                })
+                        .toList();
+        return new FinanceReport(
+                income, expenses, income.subtract(expenses), categoryTotals, budgets);
     }
 }

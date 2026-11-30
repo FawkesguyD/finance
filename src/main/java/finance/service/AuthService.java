@@ -4,15 +4,14 @@ import finance.model.User;
 import finance.model.Wallet;
 import finance.repository.UserRepository;
 import finance.repository.WalletRepository;
-
-import javax.crypto.SecretKeyFactory;
-import javax.crypto.spec.PBEKeySpec;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
 
 public class AuthService {
     private static final String ALGORITHM = "PBKDF2WithHmacSHA256";
@@ -45,10 +44,17 @@ public class AuthService {
         byte[] salt = new byte[SALT_BYTES];
         random.nextBytes(salt);
         Base64.Encoder encoder = Base64.getEncoder();
-        String passwordHash = ALGORITHM + "$" + ITERATIONS + "$" + encoder.encodeToString(salt)
-                + "$" + encoder.encodeToString(deriveKey(password, salt));
+        String passwordHash =
+                ALGORITHM
+                        + "$"
+                        + ITERATIONS
+                        + "$"
+                        + encoder.encodeToString(salt)
+                        + "$"
+                        + encoder.encodeToString(deriveKey(password, salt));
         User user = new User(UUID.randomUUID(), normalizedLogin, passwordHash);
-        wallets.saveWallet(new Wallet(UUID.randomUUID(), user.id(), List.of(), List.of(), List.of()));
+        wallets.saveWallet(
+                new Wallet(UUID.randomUUID(), user.id(), List.of(), List.of(), List.of()));
         users.saveUser(user);
         return user;
     }
@@ -57,8 +63,9 @@ public class AuthService {
         if (login == null || password == null || password.length == 0) {
             throw new FinanceException("Invalid login or password.");
         }
-        User user = users.findByLogin(login.strip())
-                .orElseThrow(() -> new FinanceException("Invalid login or password."));
+        User user =
+                users.findByLogin(login.strip())
+                        .orElseThrow(() -> new FinanceException("Invalid login or password."));
         if (!matches(password, user.passwordHash())) {
             throw new FinanceException("Invalid login or password.");
         }
@@ -77,7 +84,9 @@ public class AuthService {
             throw new FinanceException("Invalid stored password hash.");
         }
         String[] parts = stored.split("\\$", -1);
-        if (parts.length != 4 || !ALGORITHM.equals(parts[0]) || !String.valueOf(ITERATIONS).equals(parts[1])) {
+        if (parts.length != 4
+                || !ALGORITHM.equals(parts[0])
+                || !String.valueOf(ITERATIONS).equals(parts[1])) {
             throw new FinanceException("Invalid stored password hash.");
         }
         try {

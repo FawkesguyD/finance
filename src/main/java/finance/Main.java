@@ -12,7 +12,6 @@ import finance.service.WalletService;
 import finance.storage.Storage;
 import finance.storage.StorageLock;
 import finance.view.ConsoleView;
-
 import java.io.BufferedReader;
 import java.io.Console;
 import java.io.IOException;
@@ -28,7 +27,7 @@ public class Main {
         Console console = System.console();
         Path root = Path.of(".finance");
         try (var lock = StorageLock.acquire(root);
-             BufferedReader input = new BufferedReader(new InputStreamReader(System.in))) {
+                BufferedReader input = new BufferedReader(new InputStreamReader(System.in))) {
             var storage = new Storage(root);
             var config = new ConfigService(storage).getConfig();
             storage.loadState();
@@ -39,8 +38,18 @@ public class Main {
             var categoryService = new CategoryService(storage, walletService);
             var reportService = new ReportService(walletService, storage);
             var transferService = new TransferService(storage, storage, walletService, clock);
-            var view = new ConsoleView(input, new PrintWriter(System.out, true), console, config.currency());
-            new FinancePresenter(view, auth, sessions, walletService, categoryService, reportService, transferService).run();
+            var view =
+                    new ConsoleView(
+                            input, new PrintWriter(System.out, true), console, config.currency());
+            new FinancePresenter(
+                            view,
+                            auth,
+                            sessions,
+                            walletService,
+                            categoryService,
+                            reportService,
+                            transferService)
+                    .run();
         } catch (IOException exception) {
             System.err.println("Console I/O error: " + exception.getMessage());
             System.exit(1);

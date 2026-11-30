@@ -1,5 +1,8 @@
 package finance;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import finance.presenter.FinancePresenter;
 import finance.service.AuthService;
 import finance.service.CategoryService;
@@ -9,8 +12,6 @@ import finance.service.TransferService;
 import finance.service.WalletService;
 import finance.storage.Storage;
 import finance.view.ConsoleView;
-import org.junit.jupiter.api.Test;
-
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -18,9 +19,7 @@ import java.io.StringReader;
 import java.io.StringWriter;
 import java.security.SecureRandom;
 import java.time.Clock;
-
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 class ConsoleFlowTest {
     private final StringWriter output = new StringWriter();
@@ -64,7 +63,8 @@ class ConsoleFlowTest {
 
     @Test
     void requiresPasswordThenRunsFinanceCommands() throws IOException {
-        presenter("""
+        presenter(
+                        """
                 2
                 alice
                 test-password
@@ -86,14 +86,19 @@ class ConsoleFlowTest {
                 10
                 7
                 0
-                """).run();
+                """)
+                .run();
 
         String text = output.toString();
         int rejected = text.indexOf("Invalid login or password.");
         int signedIn = text.indexOf("Signed in.");
         assertTrue(rejected >= 0 && signedIn > rejected);
         assertTrue(text.indexOf("Main menu") > signedIn);
-        assertTrue(text.lines().map(String::strip).anyMatch(line -> line.matches("Balance: +50\\.25 RUB")), text);
+        assertTrue(
+                text.lines()
+                        .map(String::strip)
+                        .anyMatch(line -> line.matches("Balance: +50\\.25 RUB")),
+                text);
         int signedOut = text.indexOf("Signed out.");
         assertTrue(signedOut >= 0 && text.indexOf("Unknown command.", signedOut) > signedOut);
         assertFalse(text.contains("test-password"));
@@ -114,11 +119,21 @@ class ConsoleFlowTest {
         var sessions = new SessionService(auth, storage);
         Clock clock = Clock.systemUTC();
         var walletService = new WalletService(storage, sessions, clock);
-        return new FinancePresenter(view(input), auth, sessions, walletService, new CategoryService(storage, walletService),
-                new ReportService(walletService, storage), new TransferService(storage, storage, walletService, clock));
+        return new FinancePresenter(
+                view(input),
+                auth,
+                sessions,
+                walletService,
+                new CategoryService(storage, walletService),
+                new ReportService(walletService, storage),
+                new TransferService(storage, storage, walletService, clock));
     }
 
     private ConsoleView view(String input) {
-        return new ConsoleView(new BufferedReader(new StringReader(input)), new PrintWriter(output, true), null, "RUB");
+        return new ConsoleView(
+                new BufferedReader(new StringReader(input)),
+                new PrintWriter(output, true),
+                null,
+                "RUB");
     }
 }
