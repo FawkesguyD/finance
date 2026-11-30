@@ -16,7 +16,7 @@ tasks:
   run:
     desc: Build and run JVM with Gradle dependencies
     cmds:
-      - ./gradlew run
+      - ./gradlew -q run --console=plain
 
   clean:
     desc: Clean build files

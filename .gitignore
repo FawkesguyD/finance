@@ -1,4 +1,5 @@
 .gradle
+/.finance/
 build/
 !gradle/wrapper/gradle-wrapper.jar
 !**/src/main/**/build/
